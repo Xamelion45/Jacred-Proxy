@@ -21,7 +21,8 @@ PROWLARR_TEST_QUERY = os.environ.get('PROWLARR_TEST_QUERY', 'test')
 # By default do NOT forward apikey received from Prowlarr to JacRed.
 # Prowlarr's API key may be just a local dummy key; JacRed should use JACRED_APIKEY above.
 FORWARD_CLIENT_APIKEY = os.environ.get('FORWARD_CLIENT_APIKEY', 'false').lower() in ('1', 'true', 'yes', 'on')
-VERSION = '0.1.4'
+APPEND_TRACKER_TO_TITLE = os.environ.get('APPEND_TRACKER_TO_TITLE', 'true').lower() in ('1', 'true', 'yes', 'on')
+VERSION = '0.1.5'
 LOCAL_TZ_NAME = os.environ.get('TZ', 'UTC')
 
 # Configure logging
@@ -59,6 +60,7 @@ logger.info("JacRed Torznab Proxy started")
 logger.info(f"JACRED_BASE: {JACRED_BASE}")
 logger.info(f"PROWLARR_TEST_QUERY: {PROWLARR_TEST_QUERY}")
 logger.info(f"FORWARD_CLIENT_APIKEY: {FORWARD_CLIENT_APIKEY}")
+logger.info(f"APPEND_TRACKER_TO_TITLE: {APPEND_TRACKER_TO_TITLE}")
 logger.info(f"Log level: {log_level}")
 
 
@@ -68,6 +70,33 @@ def _safe_get(obj, *keys, default=""):
         if v:
             return v
     return default
+
+
+def _build_display_title(torrent):
+    title = str(_safe_get(torrent, 'Title', 'title', 'name', default='Unknown'))
+    suffixes = []
+
+    info_obj = torrent.get('info')
+    if isinstance(info_obj, dict):
+        voices = info_obj.get('voices')
+        if isinstance(voices, (list, set, tuple)):
+            voices_list = [str(voice) for voice in voices if voice]
+            if voices_list:
+                suffixes.append(f"[{' '.join(voices_list)}].rus")
+            else:
+                suffixes.append("[].rus")
+        else:
+            suffixes.append("[].rus")
+    else:
+        suffixes.append("[].rus")
+
+    if APPEND_TRACKER_TO_TITLE:
+        tracker = _safe_get(torrent, 'Tracker', 'Indexer')
+        if tracker:
+            suffixes.append(f"[tracker: {tracker}]")
+
+    return f"{title} | {' | '.join(suffixes)}"
+
 
 def wrap_in_xml(items_xml):
     return f'''<?xml version="1.0" encoding="UTF-8"?>
@@ -259,22 +288,7 @@ def get_jacred_torrents(query, tracker=None, category=None, apikey=None):
 
 # Modified to accept assigned_cat explicitly as a parameter
 def torrent_to_xml_item(torrent, assigned_cat):
-    title = _safe_get(torrent, 'Title', 'title', 'name', default='Unknown')
-    
-    # --- Extract voices and append to title ---
-    voices_list = []
-    info_obj = torrent.get('info')
-    if isinstance(info_obj, dict):
-        voices = info_obj.get('voices')
-        if isinstance(voices, list):
-            voices_list = [str(v) for v in voices if v]
-
-    if voices_list:
-        voices_str = " ".join(voices_list)
-        display_title = f"{title} | [{voices_str}].rus"
-    else:
-        display_title = f"{title} | [].rus"
-    # --- End of change ---
+    display_title = _build_display_title(torrent)
 
     magnet_url = _safe_get(torrent, 'MagnetUri', 'Magnet', 'Link', default='')
     details_url = _safe_get(torrent, 'Details', 'details', 'Comments', 'comments', 'url', default='')
@@ -430,19 +444,7 @@ def jackett_results(status):
 
     results = []
     for t in torrents:
-        title = _safe_get(t, 'Title', 'title', 'name')
-        
-        # Extract voices and append to title
-        voices_list = []
-        info_obj = t.get('info')
-        if isinstance(info_obj, dict):
-            voices = info_obj.get('voices')
-            if isinstance(voices, list):
-                voices_list = [str(v) for v in voices if v]
-
-        if voices_list:
-            voices_str = " ".join(voices_list)
-            title = f"{title} ({voices_str})"
+        title = _build_display_title(t)
         
         link = _safe_get(t, 'Details', 'MagnetUri', 'link', 'url')
         size = int(_safe_get(t, 'Size', default=0) or 0)

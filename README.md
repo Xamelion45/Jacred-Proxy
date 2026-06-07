@@ -6,7 +6,7 @@ A Python Flask application that wraps the JacRed API and exposes it as a Torznab
 
 This version includes optimizations specifically designed for **AIOStreams**. Be aware of the following modifications:
 
-- **Title Enrichment**: Audio tracks and `[rus]` tags are automatically added to titles for better identification (especially for multilingual content)
+- **Title Enrichment**: Audio tracks, `[rus]` tags, and the original JacRed tracker are automatically added to titles for better identification
   - ⚠️ Note: Non-Russian content from other sources may be incorrectly flagged as Russian
 - **Year Stripping**: Trailing year information is removed from titles to improve search accuracy
 - **Category Matching**: The proxy returns the requested category (movie or TV) instead of a default category
@@ -79,6 +79,7 @@ Returns the last JacRed database update time.
    export HOST="0.0.0.0"
    export LOG_LEVEL="INFO"
    export LOG_FILE="/tmp/jacred_proxy.log"
+   export APPEND_TRACKER_TO_TITLE="true"
    ```
 
 5. **Run the application**
@@ -123,6 +124,7 @@ services:
       JACRED_APIKEY: "your-api-key"
       LOG_LEVEL: "INFO"
       LOG_FILE: "/tmp/jacred_proxy.log"
+      APPEND_TRACKER_TO_TITLE: "true"
     depends_on:
       - jacred
 ```
@@ -139,6 +141,7 @@ services:
 | `HOST` | `0.0.0.0` | Host address the proxy binds to |
 | `LOG_LEVEL` | `INFO` | Logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL) |
 | `LOG_FILE` | `/tmp/jacred_proxy.log` | Path to the log file |
+| `APPEND_TRACKER_TO_TITLE` | `true` | Append the original JacRed tracker to release titles |
 
 ## Usage
 
@@ -198,10 +201,16 @@ Sonarr/Radarr (Torznab Request)
 ## Features Details
 
 ### Voice Track Support
-The proxy automatically extracts voice track information from torrents and appends it to the title for better identification, especially for multilingual content.
+The proxy automatically extracts voice track information and the original tracker from torrents and appends them to the title:
+
+```text
+Release title | [voice tracks].rus | [tracker: rutracker]
+```
+
+Set `APPEND_TRACKER_TO_TITLE=false` to omit the tracker suffix.
 
 ### Metadata Extraction
-- **Title**: Torrent name with voice tracks
+- **Title**: Torrent name with voice tracks and original tracker
 - **Size**: Torrent size in bytes
 - **Seeders**: Number of seeders
 - **Peers**: Number of leechers/peers
